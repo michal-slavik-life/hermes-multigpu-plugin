@@ -1,0 +1,9 @@
+{
+  "name": "gpu-vram",
+  "label": "GPU VRAM",
+  "description": "Aggregate VRAM and utilization across all NVIDIA GPUs",
+  "icon": "Activity",
+  "version": "0.1.0",
+  "tab": { "path": "/gpu-vram", "hidden": true },
+  "api": "plugin_api.py"
+}
