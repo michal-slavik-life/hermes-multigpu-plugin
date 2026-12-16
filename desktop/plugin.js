@@ -1,8 +1,11 @@
-// Hermes desktop plugin: gpu-vram v0.2.0
+// Hermes desktop plugin: gpu-vram v0.2.1
 // Statusbar chip + click popover with aggregate VRAM across ALL NVIDIA GPUs.
 // The built-in 'System resources' chip reports only GPU 0
 // (hermes_cli/local_runtime/hardware.py takes the first nvidia-smi row);
 // this sums every card on the gateway host.
+// v0.2.1: chip also shows the AVERAGE utilization across all GPUs (the
+// built-in chip's "GPU 45%" load readout, averaged over every card), and
+// the popover gets a "Ø Auslastung" meter row for the same average.
 // Popover layout follows the built-in Systemressourcen panel:
 // header (title + device name) and meter rows (label left, value right,
 // green bar below) - one row per GPU plus a total row.
@@ -25,6 +28,13 @@ function fmt1(bytes) {
 
 function pct(used, total) {
   return used != null && total ? Math.round((used / total) * 100) : null
+}
+
+// Average GPU utilization across all cards (built-in chip shows GPU 0 only).
+function avgUtil(gpus) {
+  const vals = gpus.map((g) => g.util_percent).filter((v) => v != null)
+  if (!vals.length) return null
+  return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length)
 }
 
 // Same markup/classes as the built-in MeterRow
@@ -75,24 +85,37 @@ export default {
         const gpus = data && Array.isArray(data.gpus) ? data.gpus : []
         const totals = data && data.totals
         const ready = Boolean(totals && totals.count)
+        const avg = ready ? avgUtil(gpus) : null
 
-        // Compact bar label: "GPU 4x - 45G/64G", the aggregate the
-        // built-in chip hides.
+        // Compact bar label: "GPU 4x - 41% - 45G/64G": card count, the
+        // average utilization (the built-in chip's load readout, averaged
+        // over every card) and the aggregate VRAM usage.
         const label = ready
-          ? 'GPU ' + totals.count + '\u00D7 \u00B7 ' + fmt0(totals.used_bytes) + '/' + fmt0(totals.total_bytes)
+          ? 'GPU ' +
+            totals.count +
+            '\u00D7 \u00B7 ' +
+            (avg != null ? avg + '% \u00B7 ' : '') +
+            fmt0(totals.used_bytes) +
+            '/' +
+            fmt0(totals.total_bytes)
           : 'GPU \u2014'
 
         const subtitle = ready
           ? totals.count + '\u00D7 ' + ((gpus[0] && gpus[0].name) || 'GPU')
           : '\u2014'
 
-        const rows = gpus.map((g) =>
-          meterRow(
-            'GPU ' + g.index + (g.util_percent != null ? ' \u00B7 ' + g.util_percent + '%' : ''),
-            pct(g.used_bytes, g.total_bytes),
-            fmt1(g.used_bytes) + ' / ' + fmt1(g.total_bytes)
-          )
-        )
+        // Average load row first (mirrors the built-in GPU-Auslastung row),
+        // then one row per GPU, then the VRAM total.
+        const rows = [
+          ...(avg != null ? [meterRow('\u00D8 Auslastung', avg, avg + ' %')] : []),
+          ...gpus.map((g) =>
+            meterRow(
+              'GPU ' + g.index + (g.util_percent != null ? ' \u00B7 ' + g.util_percent + '%' : ''),
+              pct(g.used_bytes, g.total_bytes),
+              fmt1(g.used_bytes) + ' / ' + fmt1(g.total_bytes)
+            )
+          ),
+        ]
 
         const panel = ready
           ? jsxs('div', {
